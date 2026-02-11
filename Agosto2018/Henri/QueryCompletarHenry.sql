@@ -1,0 +1,201 @@
+
+
+-- DROP TABLE #curTab00
+
+-- CREATE TABLE #curTab00 (cNroDoc CHAR(16))
+
+-- SELECT * FROM #curTab00
+-- 15,948
+
+-- SELECT LEN(cNroDoc) FROM #curTab00 WHERE LEN(cNroDoc) = 9 
+
+-- SELECT TOP 10 * FROM CRICMACHYO_DIARIO.DBO.urirccmae B 
+-- WHERE CNUDOCI = '47841886'
+
+-- SET 2017
+
+/*-------------------------------------------------*/
+
+-- DROP TABLE #curTab00
+
+CREATE TABLE #curTab00 (cCodSBS CHAR(10))
+
+
+
+
+-- DROP TABLE #curTab00
+-- SELECT * FROM #curTab00
+
+SELECT TOP 20 * FROM CRICMACHYO_DIARIO.DBO.urirccmae 
+
+SELECT * FROM CRICMACHYO_DIARIO.DBO.urirccmae 
+WHERE CCODSBS = '0061786376'
+
+SELECT * FROM CRICMACHYO_DIARIO.DBO.urirccmae 
+WHERE CNUDOCI = '27043554'
+
+
+/*----------------------------------------------------*/
+
+SELECT * FROM #curTab00 
+-- 557
+
+SELECT 
+	B.CCODSBS--, A.cNroDoc
+INTO #curCodigoSBS00			-- DROP TABLE #curCodigoSBS00
+FROM #curTab00 A
+	INNER JOIN CRICMACHYO_DIARIO.DBO.urirccmae B
+		ON B.CCODSBS = A.cCodSBS
+ -- 315
+
+/*SELECT  *
+FROM #curCodigoSBS00
+WHERE cCodSBS = '47841886'*/
+
+/*
+
+SELECT B.CCODSBS , B.CNUDOCI
+INTO #curCodigoSBS00			-- DROP TABLE #curCodigoSBS00
+FROM #curTab00 A
+	INNER JOIN CRICMACHYO_DIARIO.DBO.urirccmae B
+		ON B.CNUDOCI = A.cNumDoc 
+WHERE LEN(A.cNumDoc) = 8
+
+UNION ALL
+
+SELECT B.CCODSBS , B.CNUDOCI
+FROM #curTab00 A
+	INNER JOIN CRICMACHYO_DIARIO.DBO.urirccmae B
+		ON B.CNUDOTR = A.cNumDoc 		
+WHERE LEN(A.cNumDoc) > 8
+
+*/
+
+CREATE NONCLUSTERED INDEX #curCodigoSBS00_CCODSBS_IXN ON #curCodigoSBS00 (CCODSBS)
+
+--====================================================================================
+
+SELECT   A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBS00		-- DROP TABLE #curSBS00 
+FROM CRICMACHYO_DIARIO.dbo.urirccmae A
+	INNER JOIN #curCodigoSBS00 B
+		ON B.CCODSBS = A.CCODSBS
+ORDER BY A.CCODSBS 
+
+CREATE NONCLUSTERED INDEX #curSBS00_CCODSBS_IXN ON #curSBS00 (CCODSBS)
+
+SELECT DISTINCT  A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBS01		-- DROP TABLE #curSBS01
+FROM #curSBS00 A
+
+CREATE NONCLUSTERED INDEX #curSBS01_CCODSBS_IXN ON #curSBS01 (CCODSBS)
+
+-- SELECT * FROM #curSBS01
+
+SELECT    A.CCODSBS, A.CCODEMP, A.CTIPCRE, A.NSALDOS, A.CCALEMP
+INTO #curSBS02		-- DROP TABLE #curSBS02
+FROM CRICMACHYO_DIARIO.DBO.urirccsal A
+	 INNER JOIN #curSBS01 B
+		ON B.CCODSBS = A.CCODSBS
+WHERE LEFT(A.CCTACON,4) IN ('1411','1413','1414','1415','1416','1421','1423','1424','1425','1426','7215','7225')	
+	
+CREATE NONCLUSTERED INDEX #curSBS02_CCODSBS_IXN ON #curSBS02 (CCODSBS)
+
+CREATE TABLE #curProd
+(TCR CHAR(2),TCRI CHAR(100))
+
+-- DELETE FROM #curProd
+
+INSERT INTO #curProd (TCR, TCRI) VALUES ('01', 'Créditos Soberanos')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('02', 'Créditos a Entidades del sector público')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('03', 'Créditos a Bancos multilaterales de desarrollo')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('04', 'Créditos a Empresas del sistema financiero')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('05', 'Créditos a Empresas de valores')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('06', 'Créditos Corporativos')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('07', 'Créditos a Grandes Empresas')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('08', 'Créditos a Medianas Empresas')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('09', 'Créditos a Pequeñas Empresas')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('10', 'Créditos a Microempresas')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('11', 'Créditos de Consumo revolventes')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('12', 'Créditos de Consumo no revolventes')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('13', 'Créditos Hipotecarios para vivienda')
+INSERT INTO #curProd (TCR, TCRI) VALUES ('99', 'Otros Productos')
+
+-- SELECT * FROM #curProd
+
+/*
+	
+	SELECT  * 
+	FROM CRICMACHYO_DIARIO.DBO.URIRCCMIFI 
+	WHERE cNomIFI LIKE '%ACCESO%CRED%'
+
+*/
+
+SELECT  
+	A.CCODSBS, A.CCODEMP, A.CTIPCRE, P.TCRI, A.NSALDOS, A.CCALEMP, B.cNomIFI
+INTO #curSBS03	-- DROP TABLE #curSBS03
+FROM #curSBS02 A
+	INNER JOIN CRICMACHYO_DIARIO.DBO.URIRCCMIFI B
+		ON B.cCodIFI = A.CCODEMP
+	LEFT JOIN #curProd P
+		ON P.TCR = A.CTIPCRE
+WHERE A.CCODEMP = '00236'	
+ORDER BY A.CCODSBS, A.NSALDOS
+
+-- SELECT * FROM #curSBS03
+
+/*
+	SELECT * FROM #curSBS03 WHERE NroDoc = '20573288'
+	SELECT * FROM #curSBS02 WHERE NroDoc = '20573288'
+*/
+
+-- SELECT  * FROM CRICMACHYO_DIARIO.DBO.URIRCCMIFI WHERE cNomIFI LIKE '%LOS%ANDES%'
+
+CREATE NONCLUSTERED INDEX #curSBS03_CCODSBS_IXN ON #curSBS03 (CCODSBS)
+
+---------------------------
+
+SELECT  
+	A.CCODSBS, A.CMESPRO, NumEnt = A.NCANENT, A.CCLAFIN, 
+	Calif = CASE A.CCLAFIN 
+					WHEN 0 THEN 'NORMAL'					
+					WHEN 1 THEN 'CPP'
+					WHEN 2 THEN 'DEFICIENTE'
+					WHEN 3 THEN 'DUDOSO'
+					WHEN 4 THEN 'PERDIDA'
+					WHEN 8 THEN 'NORMAL'
+					ELSE 'NO REGISTRA' END, 											 		
+	B.cNomIFI, B.TCRI, Saldo = B.NSALDOS, B.CCALEMP,
+	CalifEnt = CASE B.CCALEMP	
+					WHEN 0 THEN 'NORMAL'					
+					WHEN 1 THEN 'CPP'
+					WHEN 2 THEN 'DEFICIENTE'
+					WHEN 3 THEN 'DUDOSO'
+					WHEN 4 THEN 'PERDIDA'
+					WHEN 8 THEN 'NORMAL'
+					ELSE 'NO REGISTRA' END 							
+INTO #curSBS04		-- DROP TABLE #curSBS04
+FROM #curSBS01 A
+	INNER JOIN #curSBS03 B
+		ON B.CCODSBS = A.CCODSBS
+ORDER BY A.CCODSBS
+
+
+SELECT	
+	CodigoSBS = CCODSBS, 
+	NumEnt, CalificacionSBS = RTRIM(Calif), 
+	TipoProducto = TCRI, Saldo, 
+	CalificacionEntidad = RTRIM(CalifEnt), FechaSBS = CAST(CMESPRO AS DATE), 
+	Entidad = RTRIM(cNomIFI)
+FROM #curSBS04
+--WHERE CNUDOCI != ''
+ORDER BY CCODSBS
+
+
+DROP TABLE #curTab00
+DROP TABLE #curCodigoSBS00
+DROP TABLE #curSBS00
+DROP TABLE #curSBS01
+DROP TABLE #curSBS02
+DROP TABLE #curSBS03
+DROP TABLE #curSBS04

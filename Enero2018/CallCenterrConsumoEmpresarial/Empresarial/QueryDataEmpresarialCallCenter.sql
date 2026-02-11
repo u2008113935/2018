@@ -1,0 +1,549 @@
+
+
+SELECT	
+	TOP 70000
+	B.cCodCliente, C.cCodSbs,
+	A.ccodctacre,	A.cCodSolCre,	A.cCodOficin, 
+	A.cCodProduc,	A.cCodSubPro,	A.nMonCapDes, 
+	A.nMonCapPag,	A.nNumCuoApr,	A.dFecDesCre,
+	A.nTasIntCom,	A.cCodUsuAna,	B.cCodUltPla,
+	C.cNomCliente,	C.cNroDocIde,   B.cCodLinCre,
+	A.cCodConven, C.cCorEleCli,		C.cNroTelPer, D.cCodConyug
+INTO #TMPCREDITOS				-- DROP TABLE #TMPCREDITOS
+FROM KPYMCRECONVEN A				--166449	166681
+	INNER JOIN GENMCreCli B
+		ON A.cCodCtaCre = B.cCodCtaCre	
+	--INNER JOIN CMACHYOCLI_MANIANA..climclientes C
+	INNER JOIN CMACHYOCLI..climclientes C
+		ON B.ccodcliente = C.ccodcliente
+	--INNER JOIN CMACHYOCLI_MANIANA..climpernat D
+	INNER JOIN CMACHYOCLI..climpernat D
+		ON C.ccodcliente = D.ccodcliente
+WHERE A.cEstCreCon = 'F'
+	AND A.cCodTipMon = '1'
+	AND A.cCodTipCre IN ('02','13')
+	AND A.dFecDesCre >= '20160101'
+	AND D.cCodConyug IS NULL
+
+/*
+SELECT  
+	A.cCodCliente , SBSConyugue = ISNULL(CC.cCodSbs,''), CodConyugue = ISNULL(P.cCodConyug,'')		
+--INTO #curConyugue		-- DROP TABLE #curConyugue
+--FROM #curCartera01 A
+FROM #TMPCREDITOS02 A
+	INNER JOIN CMACHYOCLI.dbo.CLIMPERNAT P					
+		ON P.cCodCliente = A.cCodCliente
+			AND P.cCodConyug IS NULL		
+	LEFT JOIN CMACHYOCLI.DBO.[CLIMCLIENTES] CC
+		ON CC.cCodCliente = P.cCodConyug
+*/
+
+-- SELECT TOP 100 * FROM CMACHYOCLI_MANIANA..climclientes C
+
+-- SELECT * FROM #TMPCREDITOS
+
+CREATE CLUSTERED INDEX #TMPCREDITOS_ccodctacre ON #TMPCREDITOS(ccodctacre)
+CREATE NONCLUSTERED INDEX #TMPCREDITOS_cCodSolCre ON #TMPCREDITOS(cCodSolCre)
+CREATE NONCLUSTERED INDEX #TMPCREDITOS_cNroDocIde ON #TMPCREDITOS(cNroDocIde)
+CREATE NONCLUSTERED INDEX #TMPCREDITOS_cCodCliente ON #TMPCREDITOS(cCodCliente)
+CREATE NONCLUSTERED INDEX #TMPCREDITOS_cCodSbs ON #TMPCREDITOS(cCodSbs)
+
+-- SELECT * FROM #TMPCREDITOS
+
+SELECT cCodCtaCre, cCodUltPla 
+INTO #curPlanActual					-- DROP TABLE #curPlanActual
+FROM GENMCreCli 
+WHERE cCodCtaCre IN (SELECT ccodctacre FROM #TMPCREDITOS) 
+
+-- SELECT * FROM #curPlanActual
+
+SET LANGUAGE spanish;
+
+SELECT  
+	TOP 1 
+	Anio = YEAR(dFecVenPag), Mes = MONTH(dFecVenPag), NombreMes = DATENAME(MONTH,dFecVenPag),
+	cCodCtaCre, cCodPlaPag, cNumCuoPla, dFecVenPag = LEFT(CAST(dFecVenPag AS DATE),10), cCodEstCuo,
+	nMonCapPro, nDiaAtrCuoMax = (nDiaAtrCuo), nDiaAtrCuoPro = (nDiaAtrCuo), nDiaAtrCuoMin = (nDiaAtrCuo), 
+	nDiaVenCuoMax = (nDiaVenCuo), nDiaVenCuoPro = (nDiaVenCuo), nDiaVenCuoMin = (nDiaVenCuo)
+INTO #curAmortizaciones				-- DROP TABLE #curAmortizaciones
+FROM [KPYDPLANPAGCRE]
+WHERE cCodCtaCre IN (SELECT TOP 1 cCodCtaCre FROM #curPlanActual)
+	AND cCodPlaPag IN (SELECT TOP 1 cCodUltPla FROM #curPlanActual)
+	AND cCodEstCuo = 'P'
+ORDER BY cCodCtaCre, YEAR(dFecVenPag), MONTH(dFecVenPag)
+
+DELETE FROM #curAmortizaciones
+-- SELECT * FROM #curAmortizaciones
+
+CREATE NONCLUSTERED INDEX #curAmortizaciones_ccodctacre ON #curAmortizaciones(ccodctacre)
+CREATE NONCLUSTERED INDEX #curPlanActual_ccodctacre ON #curPlanActual(ccodctacre)
+
+--========================================================================================================
+
+DECLARE @cCodUltPla CHAR(3), @cCodCtaCre CHAR(18)			  		
+			
+DECLARE cCursor89 CURSOR FOR	
+		
+	SELECT cCodCtaCre, cCodUltPla FROM #curPlanActual				
+
+OPEN cCursor89
+FETCH cCursor89 INTO @cCodCtaCre, @cCodUltPla
+WHILE (@@FETCH_STATUS=0)
+BEGIN	
+
+	INSERT INTO #curAmortizaciones
+	SELECT  Anio = YEAR(dFecVenPag), Mes = MONTH(dFecVenPag), NombreMes = DATENAME(MONTH,dFecVenPag),
+			cCodCtaCre, cCodPlaPag, cNumCuoPla, dFecVenPag = LEFT(CAST(dFecVenPag AS DATE),10), cCodEstCuo,
+			AmortizacionCapital = SUM(nMonCapPro), 
+			nDiaAtrCuoMax = MAX(nDiaAtrCuo), nDiaAtrCuoPro = AVG(nDiaAtrCuo), nDiaAtrCuoMin = MIN(nDiaAtrCuo), 
+			nDiaVenCuoMax = MAX(nDiaVenCuo), nDiaVenCuoPro = AVG(nDiaVenCuo), nDiaVenCuoMin = MIN(nDiaVenCuo)
+			--nMonCapPro
+	FROM [KPYDPLANPAGCRE]
+	WHERE cCodCtaCre = @cCodCtaCre
+		AND cCodPlaPag = @cCodUltPla
+		AND cCodEstCuo = 'P'
+		--AND dFecPagCuo IS NULL
+	GROUP BY cCodCtaCre, dFecVenPag ,  cCodPlaPag, cNumCuoPla, cCodEstCuo
+	ORDER BY cCodCtaCre, YEAR(dFecVenPag), MONTH(dFecVenPag)																	
+
+FETCH cCursor89 INTO @cCodCtaCre, @cCodUltPla
+END
+CLOSE cCursor89
+DEALLOCATE cCursor89
+
+--========================================================================================================
+
+/*
+SELECT * FROM #curAmortizaciones
+
+SELECT * FROM #curAmortizaciones
+WHERE cCodCtaCre = '107009101006351869'
+*/
+
+SELECT 
+	cCodCtaCre, cNumCuoPla = MAX(cNumCuoPla)
+INTO #curAmortizaciones01			-- DROP TABLE #curAmortizaciones01
+FROM #curAmortizaciones
+-- WHERE cCodCtaCre = '107009101006351869'
+GROUP BY cCodCtaCre
+
+-- SELECT * FROM #curAmortizaciones01
+
+SELECT 
+	ccodctacre, nNumCuoApr 
+INTO #TMPCREDITOS01					-- DROP TABLE #TMPCREDITOS01
+FROM #TMPCREDITOS
+--WHERE ccodctacre = '107009101006351869'
+
+/*
+SELECT * FROM #TMPCREDITOS01
+SELECT * FROM #curAmortizaciones01
+*/
+
+SELECT 
+	A.ccodctacre, A.nNumCuoApr, 
+	cNumCuoPla = CAST(B.cNumCuoPla AS NUMERIC(14,0)),
+	PorcPago = CAST(B.cNumCuoPla AS NUMERIC(14,0)) / A.nNumCuoApr
+INTO #curAmortizaciones02					-- DROP TABLE #curAmortizaciones02
+FROM #TMPCREDITOS01 A
+	INNER JOIN #curAmortizaciones01 B
+		ON B.cCodCtaCre = A.cCodCtaCre
+WHERE (CAST(B.cNumCuoPla AS NUMERIC(14,0)) / A.nNumCuoApr) >= 0.40 
+		
+
+-- SELECT * FROM #TMPCREDITOS01
+
+SELECT 	
+	DISTINCT 
+	cCodCtaCre, nDiaAtrCuoMax, nDiaVenCuoMax
+INTO #curAmorDiasAtr			-- DROP TABLE #curAmorDiasAtr
+FROM #curAmortizaciones
+WHERE --cCodCtaCre = '107009101006351869'
+	nDiaAtrCuoMax = 0
+	AND nDiaVenCuoMax = 0
+ORDER BY cCodCtaCre
+
+
+
+SELECT 
+	A.*, 
+	CuotasAprobadas = B.nNumCuoApr, CuotasPagadas = B.cNumCuoPla, B.PorcPago,
+	C.nDiaAtrCuoMax, C.nDiaVenCuoMax
+INTO #TMPCREDITOS02			-- DROP TABLE #TMPCREDITOS02
+FROM #TMPCREDITOS01 A
+	INNER JOIN #curAmortizaciones02 B
+		ON A.cCodCtaCre = B.cCodCtaCre
+	INNER JOIN #curAmorDiasAtr C
+		ON C.cCodCtaCre	= A.cCodCtaCre
+
+
+
+SELECT * FROM #TMPCREDITOS01 
+SELECT * FROM #TMPCREDITOS02 
+
+
+SELECT 
+	A.*, 
+	B.CuotasAprobadas, B.CuotasPagadas, B.PorcPago, B.nDiaAtrCuoMax, B.nDiaVenCuoMax
+INTO #TMPCREDITOS03					-- DROP TABLE #TMPCREDITOS03
+FROM #TMPCREDITOS A
+	INNER JOIN #TMPCREDITOS02 B
+		ON B.cCodCtaCre = A.cCodCtaCre
+
+CREATE NONCLUSTERED INDEX #TMPCREDITOS03_cCodSbs ON #TMPCREDITOS03(cCodSbs)
+
+--=====================================================================================
+
+SELECT   
+	A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBSDic2017		-- DROP TABLE #curSBSDic2017
+--FROM HYO00401.CRICMACHYO_DIARIO.dbo.urirccmae A
+FROM HYO00401.CRICMACHYO.dbo.urirccmae A
+	INNER JOIN #TMPCREDITOS03 B
+		ON B.cCodSbs = A.CCODSBS
+WHERE CCLAFIN = '0'
+	AND NCANENT <= '3'
+ORDER BY A.CCODSBS 
+
+
+SELECT   
+	A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBSNov2017		-- DROP TABLE #curSBSNov2017
+--FROM CRICMACHYO_DIARIO.dbo.urirccmae_1 A
+FROM HYO00401.CRICMACHYO.dbo.urirccmae_1 A
+	INNER JOIN #TMPCREDITOS03 B
+		ON B.cCodSbs = A.CCODSBS
+WHERE CCLAFIN = '0'
+	AND NCANENT <= '3'
+ORDER BY A.CCODSBS 
+
+
+SELECT   
+	A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBSOct2017		-- DROP TABLE #curSBSOct2017
+--FROM CRICMACHYO_DIARIO.dbo.urirccmae_2 A
+FROM HYO00401.CRICMACHYO.dbo.urirccmae_2 A
+	INNER JOIN #TMPCREDITOS03 B
+		ON B.cCodSbs = A.CCODSBS
+WHERE CCLAFIN = '0'
+	AND NCANENT <= '3'
+ORDER BY A.CCODSBS 
+
+-- SELECT * FROM #curSBSOct2017
+
+SELECT   
+	A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBSSep2017		-- DROP TABLE #curSBSSep2017
+--FROM CRICMACHYO_DIARIO.dbo.urirccmae_3 A
+FROM HYO00401.CRICMACHYO.dbo.urirccmae_3 A
+	INNER JOIN #TMPCREDITOS03 B
+		ON B.cCodSbs = A.CCODSBS
+WHERE CCLAFIN = '0'
+	AND NCANENT <= '3'
+ORDER BY A.CCODSBS 
+
+
+-- SELECT * FROM #curSBSOct2017
+
+SELECT   
+	A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBSAgo2017		-- DROP TABLE #curSBSAgo2017
+--FROM CRICMACHYO_DIARIO.dbo.urirccmae_4 A
+FROM HYO00401.CRICMACHYO.dbo.urirccmae_4 A
+	INNER JOIN #TMPCREDITOS03 B
+		ON B.cCodSbs = A.CCODSBS
+WHERE CCLAFIN = '0'
+	AND NCANENT <= '3'
+ORDER BY A.CCODSBS 
+
+
+-- SELECT * FROM #curSBSAgo2017
+-- SELECT * FROM #curSBSJul2017
+
+SELECT   
+	A.CCODSBS, A.CMESPRO, A.NCANENT, A.CCLAFIN
+INTO #curSBSJul2017		-- DROP TABLE #curSBSJul2017
+--FROM CRICMACHYO_DIARIO.dbo.urirccmae_5 A
+FROM HYO00401.CRICMACHYO.dbo.urirccmae_5 A
+	INNER JOIN #TMPCREDITOS03 B
+		ON B.cCodSbs = A.CCODSBS
+WHERE CCLAFIN = '0'
+	AND NCANENT <= '3'
+ORDER BY A.CCODSBS 
+
+
+SELECT * FROM #curSBSDic2017		-- 127,446
+SELECT DISTINCT * INTO #curSBSDic201701 FROM #curSBSDic2017		-- 106,631
+
+SELECT * FROM #curSBSNov2017		-- 126,759
+SELECT DISTINCT * INTO #curSBSNov201701 FROM #curSBSNov2017		-- 105,798
+
+SELECT * FROM #curSBSOct2017		-- 126,047
+SELECT DISTINCT * INTO #curSBSOct201701 FROM #curSBSOct2017   -- 105,006
+
+SELECT * FROM #curSBSSep2017		-- 125,549
+SELECT DISTINCT * INTO #curSBSSep201701 FROM #curSBSSep2017		-- 104,458
+-- DROP TABLE #curSBSSep201701
+
+SELECT * FROM #curSBSAgo2017		-- 124,742
+SELECT DISTINCT * INTO #curSBSAgo201701 FROM #curSBSAgo2017		-- 103,632
+
+SELECT * FROM #curSBSJul2017		-- 123,536
+SELECT DISTINCT * INTO #curSBSJul201701 FROM #curSBSJul2017		-- 102,558
+
+
+SELECT * 
+INTO #curConsolSBS				-- DROP TABLE #curConsolSBS
+FROM #curSBSDic201701
+UNION ALL
+SELECT * FROM #curSBSNov201701
+UNION ALL
+SELECT * FROM #curSBSOct201701
+UNION ALL
+SELECT * FROM #curSBSSep201701
+UNION ALL
+SELECT * FROM #curSBSAgo201701
+UNION ALL
+SELECT * FROM #curSBSJul201701
+
+
+-- SELECT * FROM #curConsolSBS
+
+/*
+SELECT 
+	CCODSBS,
+	JulCalSBS = CASE WHEN CMESPRO = '20171231' THEN CCLAFIN ELSE CCLAFIN END,
+	JulEntSBS = CASE WHEN CMESPRO = '20171231' THEN NCANENT ELSE NCANENT END,
+	AgoCalSBS = CASE WHEN CMESPRO = '20171130' THEN CCLAFIN ELSE CCLAFIN END,
+	AgoEntSBS = CASE WHEN CMESPRO = '20171130' THEN NCANENT ELSE NCANENT END,
+	SepCalSBS = CASE WHEN CMESPRO = '20171031' THEN CCLAFIN ELSE CCLAFIN END,
+	SepEntSBS = CASE WHEN CMESPRO = '20171031' THEN NCANENT ELSE NCANENT END,
+	OctCalSBS = CASE WHEN CMESPRO = '20170930' THEN CCLAFIN ELSE CCLAFIN END,
+	OctEntSBS = CASE WHEN CMESPRO = '20170930' THEN NCANENT ELSE NCANENT END,
+	NovCalSBS = CASE WHEN CMESPRO = '20170831' THEN CCLAFIN ELSE CCLAFIN END,
+	NovEntSBS = CASE WHEN CMESPRO = '20170831' THEN NCANENT ELSE NCANENT END,
+	DicCalSBS = CASE WHEN CMESPRO = '20170731' THEN CCLAFIN ELSE CCLAFIN END,
+	DicEntSBS = CASE WHEN CMESPRO = '20170731' THEN NCANENT ELSE NCANENT END
+INTO #curConsolSBS01			-- DROP TABLE #curConsolSBS01
+FROM #curConsolSBS 
+--WHERE CCODSBS = '0000259632'
+*/
+
+
+
+
+SELECT
+	CCODSBS, CMESPRO, NCANENT, CCLAFIN = CASE WHEN CCLAFIN = 0 THEN 'NORMAL' END 
+INTO #curConsolSBS01					-- DROP TABLE #curConsolSBS01
+FROM #curConsolSBS 
+
+
+-- SELECT * FROM #curConsolSBS01
+
+
+SELECT
+	--*
+	--/*
+	TOP 1  
+	CCODSBS,
+	JulCalSBS = (SELECT TOP 1 CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20171231'), --AND CCODSBS = '0000259632'),
+	JulEntSBS = (SELECT TOP 1 NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20171231'), --AND CCODSBS = '0000259632'),
+	AgoCalSBS = (SELECT TOP 1 CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20171130'), --AND CCODSBS = '0000259632'),
+	AgoEntSBS = (SELECT TOP 1 NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20171130'), --AND CCODSBS = '0000259632'),
+	SepCalSBS = (SELECT TOP 1 CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20171031'), --AND CCODSBS = '0000259632'),
+	SepEntSBS = (SELECT TOP 1 NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20171031'), --AND CCODSBS = '0000259632'),
+	OctCalSBS = (SELECT TOP 1 CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20170930'), --AND CCODSBS = '0000259632'),
+	OctEntSBS = (SELECT TOP 1 NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20170930'), --AND CCODSBS = '0000259632'),
+	NovCalSBS = (SELECT TOP 1 CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20170831'), --AND CCODSBS = '0000259632'),
+	NovEntSBS = (SELECT TOP 1 NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20170831'), --AND CCODSBS = '0000259632'),
+	DicCalSBS = (SELECT TOP 1 CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20170731'), --AND CCODSBS = '0000259632'),
+	DicEntSBS = (SELECT TOP 1 NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20170731') --AND CCODSBS = '0000259632')
+	--*/
+INTO #curConsolSBS02			-- DROP TABLE #curConsolSBS02
+FROM #curConsolSBS01 
+--WHERE CCODSBS = '0000259632'
+
+
+SELECT * FROM #curConsolSBS02
+SELECT * FROM #curConsolSBS01
+
+DELETE FROM #curConsolSBS02
+
+CREATE NONCLUSTERED INDEX #curConsolSBS01_CCODSBS ON #curConsolSBS01(CCODSBS)
+CREATE NONCLUSTERED INDEX #curConsolSBS01_CMESPRO ON #curConsolSBS01(CMESPRO)
+CREATE NONCLUSTERED INDEX #curConsolSBS01_NCANENT ON #curConsolSBS01(NCANENT)
+CREATE NONCLUSTERED INDEX #curConsolSBS01_CCLAFIN ON #curConsolSBS01(CCLAFIN)
+
+
+CREATE NONCLUSTERED INDEX #curConsolSBS02_CCODSBS ON #curConsolSBS02(CCODSBS)
+
+
+--==================================================
+
+DECLARE @CCODSBS CHAR(10)
+			
+DECLARE cCursor89 CURSOR FOR	
+		
+	SELECT DISTINCT CCODSBS FROM #curConsolSBS01 ORDER BY CCODSBS					
+
+OPEN cCursor89
+FETCH cCursor89 INTO @CCODSBS
+WHILE (@@FETCH_STATUS=0)
+BEGIN	
+
+	INSERT INTO #curConsolSBS02
+	SELECT 
+		CCODSBS,
+		JulCalSBS = (SELECT CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20171231' AND CCODSBS = @CCODSBS),
+		JulEntSBS = (SELECT NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20171231' AND CCODSBS = @CCODSBS),
+		AgoCalSBS = (SELECT CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20171130' AND CCODSBS = @CCODSBS),
+		AgoEntSBS = (SELECT NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20171130' AND CCODSBS = @CCODSBS),
+		SepCalSBS = (SELECT CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20171031' AND CCODSBS = @CCODSBS),
+		SepEntSBS = (SELECT NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20171031' AND CCODSBS = @CCODSBS),
+		OctCalSBS = (SELECT CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20170930' AND CCODSBS = @CCODSBS),
+		OctEntSBS = (SELECT NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20170930' AND CCODSBS = @CCODSBS),
+		NovCalSBS = (SELECT CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20170831' AND CCODSBS = @CCODSBS),
+		NovEntSBS = (SELECT NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20170831' AND CCODSBS = @CCODSBS),
+		DicCalSBS = (SELECT CCLAFIN FROM #curConsolSBS01 WHERE CMESPRO = '20170731' AND CCODSBS = @CCODSBS),
+		DicEntSBS = (SELECT NCANENT FROM #curConsolSBS01 WHERE CMESPRO = '20170731' AND CCODSBS = @CCODSBS)	
+	FROM #curConsolSBS01 
+	WHERE CCODSBS = @CCODSBS
+
+FETCH cCursor89 INTO @CCODSBS
+END
+CLOSE cCursor89
+DEALLOCATE cCursor89
+
+--==================================================
+
+-- SELECT * FROM #curConsolSBS01
+
+SELECT DISTINCT * 
+INTO #curConsolSBS03			-- DROP TABLE #curConsolSBS03 
+FROM #curConsolSBS02
+
+
+-- SELECT * FROM #curConsolSBS03
+
+SELECT 
+	CCODSBS, 
+	JulCalSBS = ISNULL(JulCalSBS,'NO REGISTRA'),
+	JulEntSBS = ISNULL(JulEntSBS,0),
+	AgoCalSBS = ISNULL(AgoCalSBS,'NO REGISTRA'),
+	AgoEntSBS = ISNULL(AgoEntSBS,0),
+	SepCalSBS = ISNULL(SepCalSBS,'NO REGISTRA'),
+	SepEntSBS = ISNULL(SepEntSBS,0),
+	OctCalSBS = ISNULL(OctCalSBS,'NO REGISTRA'),
+	OctEntSBS = ISNULL(OctEntSBS,0),
+	NovCalSBS = ISNULL(NovCalSBS,'NO REGISTRA'),
+	NovEntSBS = ISNULL(NovEntSBS,0),
+	DicCalSBS = ISNULL(DicCalSBS,'NO REGISTRA'),
+	DicEntSBS = ISNULL(DicEntSBS,0)
+INTO #curConsolSBS04				-- DROP TABLE #curConsolSBS04
+FROM #curConsolSBS03
+
+-- SELECT * FROM #curConsolSBS04
+
+CREATE NONCLUSTERED INDEX #curConsolSBS04_CCODSBS ON #curConsolSBS04(CCODSBS)
+
+-- SELECT * FROM #TMPCREDITOS A
+
+
+SELECT
+	A.* ,
+	B.JulCalSBS, B.JulEntSBS, B.AgoCalSBS, B.AgoEntSBS, B.SepCalSBS, B.SepEntSBS, B.OctCalSBS, B.OctEntSBS, B.NovCalSBS,
+	B.NovEntSBS, B.DicCalSBS, B.DicEntSBS
+INTO #TMPCREDITOS04					-- DROP TABLE #TMPCREDITOS04
+FROM #TMPCREDITOS03 A
+	INNER JOIN #curConsolSBS04 B
+		ON B.CCODSBS = A.cCodSbs
+WHERE 
+	JulCalSBS = 'NORMAL'	
+	AND AgoCalSBS = 'NORMAL'	
+	AND SepCalSBS = 'NORMAL'
+	AND OctCalSBS = 'NORMAL'
+	AND NovCalSBS = 'NORMAL'
+	AND DicCalSBS = 'NORMAL'
+ORDER BY A.cCodCliente
+
+
+-- SELECT * FROM #TMPCREDITOS04
+
+
+SELECT 
+	A.cCodCliente, cCodSbs, A.cNroDocIde, 
+	cNomCliente, 	 
+	ApellidoPaterno = B.cApePat, 
+	ApellidoMaterno = CONCAT(cApeMat, cApeCas), 
+	Nombres = B.cNombre, A.cNomCliente,
+	cCorEleCli, cNroTelPer, 
+	BB.cDirCliente,	CC.cNomDistri, EE.cNomProvin,	DD.cNomDepart,
+	cCodConyug = ISNULL(A.cCodConyug,''),
+	ccodctacre, cCodSolCre, cCodOficin, cCodProduc, cCodSubPro, 
+	nMonCapDes, nMonCapPag, nNumCuoApr, dFecDesCre, 
+	nTasIntCom, cCodLinCre, cCodConven, cCodUsuAna, 
+	--Email = CO.cCorreoEle, T.cNumTelPer, 
+	CuotasAprobadas, CuotasPagadas, PorcPago, nDiaAtrCuoMax, 
+	nDiaVenCuoMax, JulCalSBS, JulEntSBS, AgoCalSBS,
+	AgoEntSBS, SepCalSBS, SepEntSBS, OctCalSBS, OctEntSBS, 
+	NovCalSBS, NovEntSBS, DicCalSBS, DicEntSBS
+FROM #TMPCREDITOS04 A					-- DROP TABLE #TMPCREDITOS04
+	INNER JOIN CMACHYOCLI.dbo.CLIMPERNAT B 
+		ON A.cCodCliente = B.cCodCliente
+	INNER JOIN CMACHYOCLI..CLIMDirecc BB
+		on A.cCodCliente = BB.cCodCliente
+	INNER JOIN GENTDistrito CC
+		ON BB.CCODDEPART = CC.CCODDEPART
+			AND BB.cCodProvin = CC.cCodProvin
+			AND BB.cCodDistri = CC.cCodDistri
+	INNER JOIN gentDepartame DD
+		ON BB.CCODDEPART = DD.CCODDEPART
+	INNER JOIN gentprovincia EE
+		ON BB.cCodDepart = EE.cCodDepart
+			AND BB.cCodProvin = EE.cCodProvin
+	/*
+	INNER JOIN [sipmpersonal] P
+		ON P.
+	INNER JOIN GENTCorreoUsu CO
+		ON CO.cCodUsuari = P.cCodPerson	
+	LEFT JOIN SIPDTelefonoPer T
+		ON T.cCodPerson = P.cCodPerson
+		AND T.cCodTipTel = 'CEI'
+	*/
+WHERE BB.lEstDirecc = '1'
+	AND BB.bDirPredet = '1'
+
+	
+
+DROP TABLE #curSBSDic201701
+DROP TABLE #curSBSNov201701
+DROP TABLE #curSBSOct201701
+DROP TABLE #curSBSSep201701
+DROP TABLE #curSBSAgo201701
+DROP TABLE #curSBSJul201701
+
+
+
+SELECT * 
+INTO #curSBSConsol00				-- drop table #curSBSConsol00
+FROM #curSBSDic201701
+UNION ALL
+SELECT * FROM #curSBSNov201701
+UNION ALL
+SELECT * FROM #curSBSOct201701
+UNION ALL
+SELECT * FROM #curSBSSep201701
+UNION ALL
+SELECT * FROM #curSBSAgo201701
+UNION ALL
+SELECT * FROM #curSBSJul201701
+
+
+SELECT * FROM #curSBSConsol00
+-- 628,083
+
+CREATE NONCLUSTERED INDEX #curSBSConsol00_CCODSBS ON #curSBSConsol00(CCODSBS)
+
+--============================================================================
+
+
